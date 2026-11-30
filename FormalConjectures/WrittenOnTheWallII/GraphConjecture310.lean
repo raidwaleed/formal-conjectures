@@ -21,6 +21,8 @@ public import FormalConjecturesUtil
 # Written on the Wall II - Conjecture 310
 
 *Reference:* [Ermelinda DeLaVina, Written on the Wall II](https://www.uhd.edu/academics/sciences/mathematics-statistics/wowii/)
+
+The proof and its formalization were developed with OpenAI Codex.
 -/
 
 @[expose] public section
@@ -32,6 +34,7 @@ open SimpleGraph
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-- An upper bound for total domination in terms of the distance sum at any vertex. -/
+@[category API, AMS 5]
 private theorem totalDominationNumber_le_ceil_of_distSum
     (G : SimpleGraph V) [Nontrivial V] (hG : G.Connected) (v : V) :
     G.totalDominationNumber ≤ ⌈1 + ((∑ x : V, G.dist v x : ℕ) : ℝ) / 3⌉₊ := by
