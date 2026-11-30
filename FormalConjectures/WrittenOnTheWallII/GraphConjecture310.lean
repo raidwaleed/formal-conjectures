@@ -33,17 +33,17 @@ open SimpleGraph
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-/-- An upper bound for total domination in terms of the distance sum at any vertex. -/
+/-- The distance layers give the distance-sum bound unless two vertices suffice. -/
 @[category API, AMS 5]
-private theorem totalDominationNumber_le_ceil_of_distSum
+private theorem totalDominationNumber_le_two_or_distance_bound
     (G : SimpleGraph V) [Nontrivial V] (hG : G.Connected) (v : V) :
-    G.totalDominationNumber ≤ ⌈1 + ((∑ x : V, G.dist v x : ℕ) : ℝ) / 3⌉₊ := by
+    G.totalDominationNumber ≤ 2 ∨ 3 * G.totalDominationNumber ≤ 3 + ∑ x : V, G.dist v x := by
   classical
   let A := Finset.univ.filter (fun x => G.Adj v x)
   let B := Finset.univ.filter (fun x => G.dist v x = 2)
   let C := Finset.univ.filter (fun x => 3 ≤ G.dist v x)
   let σ := ∑ x : V, G.dist v x
-  change G.totalDominationNumber ≤ ⌈1 + (σ : ℝ) / 3⌉₊
+  change G.totalDominationNumber ≤ 2 ∨ 3 * G.totalDominationNumber ≤ 3 + σ
   choose neighbor hadj using hG.preconnected.exists_adj_of_nontrivial
   have hA : A.Nonempty :=
     ⟨neighbor v, by simp [A, hadj]⟩
@@ -95,7 +95,8 @@ private theorem totalDominationNumber_le_ceil_of_distSum
         have := Finset.card_image_le (s := C) (f := neighbor)
         omega
   by_cases hB : B.Nonempty
-  · have usingA := bound A (fun _ hx => hx) hA (fun x hx => common ⟨x, hx⟩)
+  · right
+    have usingA := bound A (fun _ hx => hx) hA (fun x hx => common ⟨x, hx⟩)
     choose pick hpA hpAdj using common
     let D := B.attach.image pick
     have hDA : D ⊆ A := by
@@ -106,21 +107,37 @@ private theorem totalDominationNumber_le_ceil_of_distSum
     have usingB := bound D hDA hD (fun x hx =>
       ⟨pick ⟨x, hx⟩, Finset.mem_image_of_mem pick (B.mem_attach ⟨x, hx⟩), hpAdj ⟨x, hx⟩⟩)
     have hcard : D.card ≤ B.card := Finset.card_attach (s := B) ▸ Finset.card_image_le
-    have hγ : 3 * G.totalDominationNumber ≤ 3 + σ := by omega
-    have hreal : 3 * (G.totalDominationNumber : ℝ) ≤ 3 + (σ : ℝ) := by exact_mod_cast hγ
-    have hraw : (G.totalDominationNumber : ℝ) ≤ 1 + (σ : ℝ) / 3 := by linarith
-    exact_mod_cast hraw.trans (Nat.le_ceil _)
-  · have hγ := bound {neighbor v} (by simp [A, hadj]) (by simp)
-      (fun x hx => (hB ⟨x, hx⟩).elim)
-    have hpos := Finset.card_pos.mpr hA
-    have hσ : 3 * C.card < σ := by omega
-    have hreal : 3 * (C.card : ℝ) < (σ : ℝ) := by exact_mod_cast hσ
-    have hceil : (1 + C.card : ℕ) < ⌈1 + (σ : ℝ) / 3⌉₊ := by
-      apply Nat.lt_ceil.mpr
-      push_cast
-      linarith
-    simp only [Finset.card_singleton] at hγ
     omega
+  · left
+    -- A shortest walk to a vertex at distance at least three would meet the second layer.
+    have hC : C = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun x hx => by
+      have hxDist : 3 ≤ G.dist v x := (Finset.mem_filter.mp hx).2
+      obtain ⟨walk, hWalk⟩ := hG.exists_walk_length_eq_dist v x
+      have hLen : (walk.take 2).length = 2 := by
+        rw [Walk.take_length, inf_eq_left.mpr (by omega)]
+      have hDist : G.dist v (walk.getVert 2) = 2 :=
+        (length_eq_dist_of_subwalk hWalk (walk.isSubwalk_take 2)).symm.trans hLen
+      exact hB ⟨walk.getVert 2, by simp [B, hDist]⟩
+    simpa [hC] using bound {neighbor v} (by simp [A, hadj]) (by simp)
+      (fun x hx => (hB ⟨x, hx⟩).elim)
+
+/-- Each vertex other than the root contributes at least one to its distance sum. -/
+@[category API, AMS 5]
+private theorem card_sub_one_le_distSum (G : SimpleGraph V) (hG : G.Connected) (v : V) :
+    Fintype.card V - 1 ≤ ∑ x : V, G.dist v x := by
+  calc
+    _ = ∑ x ∈ Finset.univ.erase v, (1 : ℕ) := by simp [Finset.card_erase_of_mem]
+    _ ≤ ∑ x ∈ Finset.univ.erase v, G.dist v x :=
+      Finset.sum_le_sum fun x hx => hG.pos_dist_of_ne (Ne.symm (Finset.ne_of_mem_erase hx))
+    _ ≤ ∑ x : V, G.dist v x :=
+      Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset _ _) (fun _ _ _ => Nat.zero_le _)
+
+omit [DecidableEq V] in
+/-- A vertex of minimum distance sum exists in a nonempty finite graph. -/
+@[category API, AMS 5]
+private theorem exists_minTotalDistance (G : SimpleGraph V) [Nonempty V] :
+    ∃ v : V, (∑ x : V, G.dist v x) = G.minTotalDistance :=
+  Nat.sInf_mem (Set.range_nonempty _)
 
 /--
 For a finite connected graph on more than two vertices, the total domination
@@ -131,10 +148,33 @@ from a vertex to all vertices.
 theorem conjecture310 (G : SimpleGraph V) (hG : G.Connected) (hn : 2 < Fintype.card V) :
     G.totalDominationNumber ≤ ⌈1 + (G.minTotalDistance : ℝ) / 3⌉₊ := by
   have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
-  have hmin : G.minTotalDistance ∈ Set.range (fun v : V => ∑ x : V, G.dist v x) :=
-    Nat.sInf_mem (Set.range_nonempty _)
-  obtain ⟨v, hv⟩ := hmin
+  obtain ⟨v, hv⟩ := exists_minTotalDistance G
   rw [← hv]
-  exact totalDominationNumber_le_ceil_of_distSum G hG v
+  rcases totalDominationNumber_le_two_or_distance_bound G hG v with htwo | hscaled
+  · have hcard := card_sub_one_le_distSum G hG v
+    have hpos : 0 < (∑ x : V, G.dist v x) := by omega
+    have hposReal : (0 : ℝ) < ((∑ x : V, G.dist v x : ℕ) : ℝ) := by exact_mod_cast hpos
+    have hthree : (0 : ℝ) < 3 := by norm_num
+    have hceil : 1 < ⌈1 + ((∑ x : V, G.dist v x : ℕ) : ℝ) / 3⌉₊ :=
+      Nat.lt_ceil.mpr (by
+        simpa only [Nat.cast_one] using
+          (lt_add_of_pos_right (1 : ℝ) (div_pos hposReal hthree)))
+    omega
+  · have hreal : 3 * (G.totalDominationNumber : ℝ) ≤ 3 + ((∑ x : V, G.dist v x : ℕ) : ℝ) :=
+      by exact_mod_cast hscaled
+    have hraw : (G.totalDominationNumber : ℝ) ≤ 1 + ((∑ x : V, G.dist v x : ℕ) : ℝ) / 3 :=
+      by linarith
+    exact_mod_cast hraw.trans (Nat.le_ceil _)
+
+/-- With at least four vertices the ceiling in Conjecture 310 can be dropped. -/
+@[category research solved, AMS 5]
+theorem conjecture310_unrounded (G : SimpleGraph V) (hG : G.Connected)
+    (hn : 3 < Fintype.card V) :
+    3 * G.totalDominationNumber ≤ 3 + G.minTotalDistance := by
+  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
+  obtain ⟨v, hv⟩ := exists_minTotalDistance G
+  rw [← hv]
+  have hcard := card_sub_one_le_distSum G hG v
+  rcases totalDominationNumber_le_two_or_distance_bound G hG v with htwo | hscaled <;> omega
 
 end WrittenOnTheWallII.GraphConjecture310
