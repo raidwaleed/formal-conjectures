@@ -177,4 +177,117 @@ theorem conjecture310_unrounded (G : SimpleGraph V) (hG : G.Connected)
   have hcard := card_sub_one_le_distSum G hG v
   rcases totalDominationNumber_le_two_or_distance_bound G hG v with htwo | hscaled <;> omega
 
+/-- A star with `k` arms, with one vertex inserted on each edge. The center is `none`,
+  the inserted vertices are `some (Sum.inl i)`, and the leaves are `some (Sum.inr i)`. -/
+def subdividedStar (k : ℕ) : SimpleGraph (Option (Fin k ⊕ Fin k)) where
+  Adj
+    | none, some (Sum.inl _) => True
+    | some (Sum.inl _), none => True
+    | some (Sum.inl i), some (Sum.inr j) => i = j
+    | some (Sum.inr j), some (Sum.inl i) => i = j
+    | _, _ => False
+  symm.symm := by
+    rintro (_ | u) (_ | v)
+    · exact id
+    · cases v <;> exact id
+    · cases u <;> exact id
+    · cases u <;> cases v <;> exact id
+  loopless.irrefl := by
+    rintro (_ | v)
+    · exact id
+    · cases v <;> exact id
+
+/-- Every vertex in a subdivided star can be reached from its center. -/
+@[category API, AMS 5]
+theorem subdividedStar_connected (k : ℕ) : (subdividedStar k).Connected := by
+  have fromCenter (v : Option (Fin k ⊕ Fin k)) : (subdividedStar k).Reachable none v := by
+    rcases v with _ | (i | i)
+    · exact Reachable.refl _
+    · exact (show (subdividedStar k).Adj none (some (.inl i)) from trivial).reachable
+    · have h₁ : (subdividedStar k).Adj none (some (.inl i)) := trivial
+      have h₂ : (subdividedStar k).Adj (some (.inl i)) (some (.inr i)) := rfl
+      exact h₁.reachable.trans h₂.reachable
+  exact {
+    preconnected := fun u v => (fromCenter u).symm.trans (fromCenter v)
+    nonempty := ⟨none⟩ }
+
+/-- The total dominating set must contain every inserted vertex and a neighbor of one of them. -/
+@[category API, AMS 5]
+private theorem subdividedStar_totalDomination_lower (k : ℕ) (hk : 2 ≤ k) :
+    k + 1 ≤ (subdividedStar k).totalDominationNumber := by
+  let G := subdividedStar k
+  let i₀ : Fin k := ⟨0, by omega⟩
+  have hUniv : G.IsTotalDominating Set.univ := by
+    rintro (_ | (i | i))
+    · exact ⟨some (.inl i₀), Set.mem_univ _, trivial⟩
+    · exact ⟨none, Set.mem_univ _, trivial⟩
+    · exact ⟨some (.inl i), Set.mem_univ _, rfl⟩
+  have hnonempty : {n | ∃ D : Finset _, G.IsTotalNDominatingSet n D}.Nonempty :=
+    ⟨_, Finset.univ, ⟨by simpa only [Finset.coe_univ] using hUniv, rfl⟩⟩
+  obtain ⟨D, hDom, hCount⟩ := Nat.sInf_mem hnonempty
+  let middle : Fin k ↪ Option (Fin k ⊕ Fin k) :=
+    ⟨fun i => some (Sum.inl i), by intro i j hij; simpa using hij⟩
+  let M := Finset.univ.map middle
+  have hM : M ⊆ D := by
+    intro v hv
+    obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp hv
+    obtain ⟨w, hw, hLeaf⟩ := hDom (some (Sum.inr i))
+    have h : w = middle i := by
+      rcases w with _ | (j | j)
+      · exact False.elim hLeaf
+      · change j = i at hLeaf
+        subst j
+        rfl
+      · exact False.elim hLeaf
+    exact Finset.mem_coe.mp (h ▸ hw)
+  obtain ⟨w, hw, hAdj⟩ := hDom (middle i₀)
+  have hwM : w ∉ M := by
+    intro h
+    obtain ⟨i, -, rfl⟩ := Finset.mem_map.mp h
+    exact hAdj
+  have h := Finset.card_le_card (Finset.insert_subset (Finset.mem_coe.mp hw) hM)
+  rw [Finset.card_insert_of_notMem hwM] at h
+  change (Finset.univ.map middle).card + 1 ≤ D.card at h
+  rw [Finset.card_map, Finset.card_univ, Fintype.card_fin] at h
+  calc
+    k + 1 ≤ D.card := h
+    _ = G.totalDominationNumber := hCount
+
+/-- The sum of distances from the center is at most three per arm. -/
+@[category API, AMS 5]
+private theorem subdividedStar_minTotalDistance_upper (k : ℕ) :
+    (subdividedStar k).minTotalDistance ≤ 3 * k := by
+  let G := subdividedStar k
+  calc
+    G.minTotalDistance ≤ ∑ v : Option (Fin k ⊕ Fin k), G.dist none v := Nat.sInf_le ⟨none, rfl⟩
+    _ ≤ 3 * k := by
+      rw [Fintype.sum_option, Fintype.sum_sum_type, G.dist_self, zero_add]
+      have h₁ (i : Fin k) : G.dist none (some (.inl i)) ≤ 1 := by
+        have ha : G.Adj none (some (.inl i)) := trivial
+        exact (G.dist_eq_one_iff_adj.mpr ha).le
+      have h₂ (i : Fin k) : G.dist none (some (.inr i)) ≤ 2 := by
+        have ha : G.Adj (some (.inl i)) (some (.inr i)) := rfl
+        rw [← G.dist_eq_one_iff_adj] at ha
+        calc
+          _ ≤ G.dist none (some (.inl i)) + G.dist (some (.inl i)) (some (.inr i)) :=
+            (subdividedStar_connected k).dist_triangle
+          _ ≤ 2 := by rw [ha]; exact Nat.add_le_add_right (h₁ i) 1
+      calc
+        _ ≤ (∑ _ : Fin k, (1 : ℕ)) + ∑ _ : Fin k, (2 : ℕ) :=
+          Nat.add_le_add (Finset.sum_le_sum fun i _ => h₁ i) (Finset.sum_le_sum fun i _ => h₂ i)
+        _ = 3 * k := by simp; omega
+
+/-- For `k ≥ 2`, the subdivided `k`-arm star attains the unrounded bound in Conjecture 310. -/
+@[category API, AMS 5]
+theorem subdividedStar_sharpness (k : ℕ) (hk : 2 ≤ k) :
+    (subdividedStar k).totalDominationNumber = k + 1 ∧
+      (subdividedStar k).minTotalDistance = 3 * k := by
+  have hn : 3 < Fintype.card (Option (Fin k ⊕ Fin k)) := by
+    simp only [Fintype.card_option, Fintype.card_sum, Fintype.card_fin]
+    omega
+  have hLower := subdividedStar_totalDomination_lower k hk
+  have hUpper := subdividedStar_minTotalDistance_upper k
+  have hBound := conjecture310_unrounded (subdividedStar k) (subdividedStar_connected k) hn
+  exact ⟨by omega, by omega⟩
+
 end WrittenOnTheWallII.GraphConjecture310

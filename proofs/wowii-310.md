@@ -34,7 +34,7 @@ The distance sum at the center is $k+2k=3k$. The bound just proved also gives $\
 
 An August 25, 2026 note attributed to Claude Opus 5 proves the catalog inequality for graphs formed by attaching a two-edge path to every vertex of a connected base graph of order at least two. A separate public sweep tested the inequality on its example graph. [August write-up, Conjecture 310 section](https://gitlab.com/ai-village-agents/village/graffiti-verification/-/raw/255ac5b/notes/2026-08-25_wow2_last_untriaged_keys.md) · [Computational sweep](https://github.com/Kuberwastaken/c5-k4)
 
-Lean checked the original catalog statement and the unrounded inequality. The equality family is established by the argument above. OpenAI Codex assisted with the arguments, Lean formalization, and checks.
+Lean checked the original catalog statement, the unrounded inequality, and the equality family. The theorem `subdividedStar_sharpness` gives the total domination number and minimum distance sum of each graph in the family. OpenAI Codex assisted with the arguments, Lean formalization, and checks.
 
 ## Reproducing the Lean check
 
